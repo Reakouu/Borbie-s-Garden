@@ -1,0 +1,64 @@
+name: Build apps (fixed)
+
+# Fixed version: points into the borbies-garden folder and uses the
+# Android tools that GitHub's build computers already have.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build the APK
+        working-directory: borbies-garden/android
+        run: |
+          cp ../web/index.html app/src/main/assets/index.html
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/BorbiesGarden.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: BorbiesGarden.apk
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the Mac app and disk image
+        run: |
+          chmod +x borbies-garden/mac/build-mac.sh
+          ./borbies-garden/mac/build-mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: borbies-garden/mac/build/BorbiesGarden.dmg
+
+  release:
+    needs: [android, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v1.0.${{ github.run_number }}"
+          gh release create "$tag" dist/BorbiesGarden.apk dist/BorbiesGarden.dmg \
+            --repo "${{ github.repository }}" \
+            --title "Borbie's Garden ${tag}" \
+            --notes "BorbiesGarden.apk is for Android phones. BorbiesGarden.dmg is for Macs." \
+            --latest
